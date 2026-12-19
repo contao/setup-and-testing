@@ -32,6 +32,39 @@ final class HttpRequestTest extends TestCase
         $this->assertSame('/api/example', $request->path);
     }
 
+    public function testJsonLdAndMergePatchAllowOverrides(): void
+    {
+        $anonymous = HttpRequest::jsonLd('get', '/v2/articles');
+        $this->assertSame(['Accept' => 'application/ld+json'], $anonymous->headers);
+        $request = HttpRequest::jsonLd('post', '/v2/articles')->withBearerToken('first')->withJson(['name' => 'Test']);
+        $this->assertSame('application/ld+json', $request->headers['Content-Type']);
+        $this->assertSame('Bearer first', $request->headers['Authorization']);
+        $other = $request->withBearerToken('second')->withHeader('accept', 'application/vnd.openapi+json');
+        $this->assertSame('Bearer second', $other->headers['Authorization']);
+        $this->assertArrayNotHasKey('Accept', $other->headers);
+        $this->assertSame('application/ld+json', $request->headers['Accept']);
+
+        $patch = HttpRequest::mergePatch('/article')->withJson(['title' => null]);
+        $this->assertSame('PATCH', $patch->method);
+        $this->assertSame('{"title":null}', $patch->body);
+        $this->assertSame(['Accept' => 'application/ld+json', 'Content-Type' => 'application/merge-patch+json'], $patch->headers);
+    }
+
+    public function testUploadsPreserveBytesAndCustomMediaTypes(): void
+    {
+        $request = HttpRequest::upload('/by-path/sample', __FILE__)->withBearerToken('token');
+        $this->assertSame('PUT', $request->method);
+        $this->assertSame('application/octet-stream', $request->headers['Content-Type']);
+        $this->assertSame('application/ld+json', $request->headers['Accept']);
+        $this->assertSame(file_get_contents(__FILE__), $request->body);
+        $binary = $request->withHeader('content-type', 'image/jpeg')->withBinary("\0\xff");
+        $this->assertSame("\0\xff", $binary->body);
+        $this->assertSame('image/jpeg', $binary->headers['content-type']);
+
+        $this->expectException(\RuntimeException::class);
+        HttpRequest::upload('/by-path/sample', __DIR__.'/missing.file');
+    }
+
     public function testJsonWithoutABodyOnlySetsAccept(): void
     {
         $request = HttpRequest::json('GET', '/api/example');
