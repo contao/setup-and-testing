@@ -139,6 +139,30 @@ final class ManagedEdition implements ApplicationInterface
         $this->clearMutableRuntime();
     }
 
+    public function synchronizeFile(string $path): string
+    {
+        $this->synchronizeFiles($path);
+
+        return $this->fileUuid($path);
+    }
+
+    public function fileUuid(string $path): string
+    {
+        $binary = $this->database()->connection()->fetchOne('SELECT uuid FROM tl_files WHERE path = ?', [$path]);
+
+        if (false === $binary) {
+            throw new \LogicException(\sprintf('No synchronized file found for "%s".', $path));
+        }
+
+        if (!\is_string($binary) || 16 !== \strlen($binary)) {
+            throw new \UnexpectedValueException(\sprintf('Expected a 16-byte UUID for "%s".', $path));
+        }
+
+        $hex = bin2hex($binary);
+
+        return substr($hex, 0, 8).'-'.substr($hex, 8, 4).'-'.substr($hex, 12, 4).'-'.substr($hex, 16, 4).'-'.substr($hex, 20);
+    }
+
     public function synchronizeFiles(string ...$paths): void
     {
         $this->state->console->filesync($this->directory(), $this->database()->applicationUrl(), $paths);

@@ -100,6 +100,35 @@ final class ManagedEditionFixtureTest extends TestCase
         $this->assertSame(3, $client->getRequestsCount());
     }
 
+    public function testSynchronizesAndLooksUpOneFile(): void
+    {
+        $path = "files/editor's image.jpg";
+        $connection = $this->database->connection();
+        $connection->executeStatement('CREATE TABLE tl_files (path TEXT, uuid BLOB)');
+        $connection->insert('tl_files', ['path' => $path, 'uuid' => hex2bin('00112233445546778899aabbccddeeff')]);
+        (new Filesystem())->dumpFile($this->application->directory().'/vendor/bin/contao-console', <<<'PHP'
+            <?php
+            file_put_contents('arguments', json_encode(array_slice($argv, 1)));
+            PHP);
+        $uuid = $this->application->synchronizeFile($path);
+        $this->assertSame('00112233-4455-4677-8899-aabbccddeeff', $uuid);
+        $this->assertSame(json_encode(['contao:filesync', $path, '--no-interaction']), file_get_contents($this->application->directory().'/arguments'));
+        $this->assertSame($uuid, $this->application->fileUuid($path));
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('missing.jpg');
+        $this->application->fileUuid('missing.jpg');
+    }
+
+    public function testRejectsMalformedFileUuid(): void
+    {
+        $connection = $this->database->connection();
+        $connection->executeStatement('CREATE TABLE tl_files (path TEXT, uuid BLOB)');
+        $connection->insert('tl_files', ['path' => 'broken.jpg', 'uuid' => 'short']);
+        $this->expectException(\UnexpectedValueException::class);
+        $this->expectExceptionMessage('broken.jpg');
+        $this->application->fileUuid('broken.jpg');
+    }
+
     public function testConsoleRunsInTheInstallationWithItsDatabase(): void
     {
         (new Filesystem())->dumpFile($this->application->directory().'/vendor/bin/contao-console', <<<'PHP'
