@@ -18,3 +18,20 @@ Choose your starting point in the shared documentation:
 - [Test a web application](https://contao.github.io/setup-and-testing/guides/web-application/)
 
 The [documentation source](https://github.com/contao/setup-and-testing/tree/main/docs) is available in the monorepo, including before GitHub Pages is activated. Development and contributions belong in [contao/setup-and-testing](https://github.com/contao/setup-and-testing).
+
+## Frontend HTTP defaults
+
+```php
+use Contao\E2eTesting\Http\HttpBrowserOptions;
+
+$options = HttpBrowserOptions::create()
+    ->withSimulatedOrigin('https://example.local')
+    ->withAcceptLanguage('de-CH,de')
+    ->withHeader('Accept', 'text/html');
+
+$browser = self::managedEdition()->createHttpBrowser($options);
+$browser->request('GET', '/');
+$browser->request('GET', '/feed', server: ['HTTP_ACCEPT' => 'application/xml']);
+```
+
+Defaults apply to the application origin, including local redirects. Per-request headers take precedence. Redirects still require an explicit `followRedirect()` unless automatic following is enabled.

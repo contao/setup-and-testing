@@ -15,7 +15,6 @@ namespace Contao\E2eTesting\Application;
 use Contao\E2eTesting\Http\ApplicationHttpBrowser;
 use Contao\E2eTesting\Http\HttpBrowserOptions;
 use Contao\E2eTesting\Http\HttpRequest;
-use Contao\E2eTesting\Http\SimulatedOrigin;
 use Symfony\Component\BrowserKit\HttpBrowser;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\HttpClient\ScopingHttpClient;
@@ -48,17 +47,17 @@ trait HttpApplicationTrait
         $host .= \is_int($port) ? ':'.$port : '';
         $baseUri = parse_url((string) $uri, PHP_URL_SCHEME).'://'.$host.'/';
         $origin = $options?->simulatedOrigin();
-        $browser = new ApplicationHttpBrowser($baseUri, $this->createHttpBrowserClient($uri, $host, $origin), $origin);
+        $browser = new ApplicationHttpBrowser($baseUri, $this->createHttpBrowserClient($uri, $host, $options), $origin);
         $browser->followRedirects(false);
 
         return $browser;
     }
 
-    private function createHttpBrowserClient(string $uri, string $host, SimulatedOrigin|null $origin): HttpClientInterface
+    private function createHttpBrowserClient(string $uri, string $host, HttpBrowserOptions|null $browserOptions): HttpClientInterface
     {
         $user = parse_url($uri, PHP_URL_USER);
 
-        $options = ['headers' => $origin?->headers() ?? []];
+        $options = ['headers' => $browserOptions?->headers() ?? []];
         if (\is_string($user)) {
             $options['auth_basic'] = [rawurldecode($user), rawurldecode((string) parse_url($uri, PHP_URL_PASS))];
         }
