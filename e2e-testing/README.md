@@ -18,17 +18,3 @@ Choose your starting point in the shared documentation:
 - [Test a web application](https://contao.github.io/setup-and-testing/guides/web-application/)
 
 The [documentation source](https://github.com/contao/setup-and-testing/tree/main/docs) is available in the monorepo, including before GitHub Pages is activated. Development and contributions belong in [contao/setup-and-testing](https://github.com/contao/setup-and-testing).
-
-## Synchronizing files
-
-For files mapped into the installation by a recipe, synchronize the installation-relative path directly.
-
-```php
-$app = self::managedEdition();
-$uuid = $app->synchronizeFile('files/images/photo.jpg');
-
-$app->synchronizeFiles('files/images', 'files/documents');
-$document = $app->fileUuid('files/documents/guide.pdf');
-```
-
-Both single-file methods return a hyphenated UUID string. Lookup alone never runs the console. Missing records and malformed binary UUIDs raise exceptions.

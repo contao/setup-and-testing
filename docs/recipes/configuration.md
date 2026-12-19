@@ -77,6 +77,27 @@ $recipe = $recipe->withFileMapping(new FileMapping(
 ));
 ```
 
-In Managed Editions, files are copied as part of setup. Call `self::managedEdition()->synchronizeFiles('files/example-theme')` if a test needs those files registered in Contao's DBAFS, for example for a file-picker widget. Without a path, synchronization covers the configured filesystem.
-
 `RecipeArchive` loads portable archives as `PortableInstallationRecipe` objects. Their file mappings support application files, including PHP DCA and Symfony service configuration. The host controls allowed destinations, protected paths and overwrite permissions. See [the archive format](archives.md) and [installation behavior](installation.md).
+
+### Register mapped files in Contao
+
+A Managed Edition copies mapped files during setup. If a test needs a file in Contao’s database-assisted file system (DBAFS), for example to select it in a file picker, use the path relative to the installation. For a file named `logo.svg` in the `assets` directory above, synchronize the file and get its UUID in one call.
+
+```php
+$edition = self::managedEdition();
+$logoUuid = $edition->synchronizeFile('files/example-theme/logo.svg');
+```
+
+For several files, synchronize the directory once and look up each UUID with `fileUuid()`. This reads the existing `tl_files` record without running the synchronization command again.
+
+```php
+$edition = self::managedEdition();
+$edition->synchronizeFiles('files/example-theme');
+
+$logoUuid = $edition->fileUuid('files/example-theme/logo.svg');
+$bannerUuid = $edition->fileUuid('files/example-theme/banner.jpg');
+```
+
+Both methods return the UUID as a hyphenated string. A missing record raises `LogicException`. A UUID that is not a 16-byte binary string raises `UnexpectedValueException`.
+
+You can pass multiple paths to `synchronizeFiles()`. Without arguments it synchronizes the entire configured filesystem.
