@@ -17,13 +17,13 @@ Both Managed Editions and general applications provide `send()` and `createHttpB
 use Contao\E2eTesting\Http\HttpRequest;
 
 $request = HttpRequest::json('POST', '/api/example')
-    ->withHeaders(['Authorization' => 'Bearer e2e'])
+    ->withBearerToken($token)
     ->withJson(['title' => 'Example']);
 
 $response = self::managedEdition()->send($request);
 
-$this->assertSame(201, $response->getStatusCode());
-$this->assertSame('Example', $response->toArray(false)['title']);
+$data = $this->assertJsonResponse(201, $response);
+$this->assertSame('Example', $data['title']);
 ```
 
 `HttpRequest::json()` sets `Accept: application/json`. Without `withJson()`, it sends no body and adds no JSON content type. Symfony HttpClient supplies its default form content type for POST requests without a body. `withJson()` encodes the supplied value and defaults both `Accept` and `Content-Type` to `application/json`, preserving explicitly supplied media types such as `application/ld+json`. Passing `null` to `withJson()` sends the JSON value `null`. Omit that call when there is no body.
@@ -31,6 +31,66 @@ $this->assertSame('Example', $response->toArray(false)['title']);
 For other content, use `HttpRequest::create($method, $path)->withHeaders($headers)->withBody($content)`. `HttpRequest::get($path)` remains available. Header replacement is case-insensitive and all `with…()` methods return new requests.
 
 Responses use Symfony HttpClient's `ResponseInterface`. Call `toArray(false)` or `getContent(false)` to inspect error responses without throwing for their HTTP status. Redirects are not followed automatically.
+
+### Check response status and JSON
+
+Use `assertJsonResponse()` when you expect a JSON object or array. It checks the status and returns the decoded array. For an empty response, check only the status.
+
+```php
+$this->assertResponseStatusCodeSame(204, $response);
+```
+
+Both assertions accept expected 4xx and 5xx statuses. A successful status check leaves the body unread. The JSON assertion reads it once, so it also works with Symfony’s `buffer` option set to `false`. Keep the returned array if you need the data again. An unbuffered response cannot be read a second time.
+
+By default, failures report the status and describe the response without printing application text, request URLs or headers. For example, a 422 response with a `violations` array reports the number of validation errors. The JSON assertion distinguishes an empty body, an HTML page, a JSON scalar and malformed JSON.
+
+For a trusted test endpoint, opt into more detail on either assertion.
+
+```php
+$data = $this->assertJsonResponse(201, $response, showDetails: true);
+```
+
+On a status mismatch, this includes selected JSON error fields and up to five validation messages with their property paths. For an HTML error page, it shows the title and first heading. Each field is limited to 200 characters. Responses larger than 64 KiB omit these details.
+
+Fields with recognizable credentials or URLs are redacted. Application messages can still contain private data, so leave `showDetails` disabled when a response might echo sensitive input.
+
+The application test cases include both assertions through `ApplicationTestTrait`. In a standalone PHPUnit test, use `Contao\E2eTesting\Http\HttpAssertionsTrait` directly.
+
+### Send JSON-LD and merge patches
+
+Supply the endpoint and bearer token from your test setup. To test anonymous access, omit `withBearerToken()`. For example, create an article and then check that a different user cannot change its title.
+
+```php
+$edition = self::managedEdition();
+$create = HttpRequest::jsonLd('POST', '/contao/api/dc/article')
+    ->withBearerToken($authorToken)
+    ->withJson($article);
+
+$data = $this->assertJsonResponse(201, $edition->send($create));
+
+$patch = HttpRequest::mergePatch($data['@id'])
+    ->withBearerToken($readerToken)
+    ->withJson(['title' => 'Updated title']);
+
+$this->assertResponseStatusCodeSame(403, $edition->send($patch));
+```
+
+`jsonLd()` requests `application/ld+json` and uses it as the default content type for `withJson()`. `mergePatch()` requests the same response format and sends `application/merge-patch+json`. You can override either header. For example, use `HttpRequest::get($path)->withHeader('Accept', 'application/vnd.openapi+json')` to request an OpenAPI document.
+
+### Upload a file
+
+Pass the complete endpoint and a local fixture path to `upload()`. It reads the file and builds a PUT request with an `application/octet-stream` body and a JSON-LD response preference. Send the request separately so the test can check any expected status.
+
+```php
+$request = HttpRequest::upload('/contao/api/files/by-path/images/photo.jpg', __DIR__.'/fixtures/photo.jpg')
+    ->withBearerToken($token);
+
+$response = self::managedEdition()->send($request);
+$file = $this->assertJsonResponse(200, $response);
+$this->assertArrayHasKey('uuid', $file['metadata']);
+```
+
+If you already have the bytes, use `HttpRequest::jsonLd('PUT', $path)->withBinary($bytes)`. Set an explicit `Content-Type` header to send a different media type.
 
 ## Test HTML without JavaScript
 

@@ -14,6 +14,7 @@ namespace Contao\E2eTesting\Application;
 
 use Contao\E2eTesting\Browser\BrowserRuntime;
 use Contao\E2eTesting\Browser\PlaywrightManager;
+use Contao\E2eTesting\Http\HttpAssertionsTrait;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\AfterClass;
@@ -25,6 +26,8 @@ use Playwright\Page\PageInterface;
 
 trait ApplicationTestTrait
 {
+    use HttpAssertionsTrait;
+
     private static ApplicationInterface|null $application = null;
 
     private static bool $applicationFresh = false;

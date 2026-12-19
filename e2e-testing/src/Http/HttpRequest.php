@@ -22,6 +22,7 @@ final readonly class HttpRequest
         public string $path,
         public array $headers = [],
         public string|null $body = null,
+        private string $jsonContentType = 'application/json',
     ) {
     }
 
@@ -38,6 +39,39 @@ final readonly class HttpRequest
     public static function json(string $method, string $path): self
     {
         return self::create($method, $path)->withHeader('Accept', 'application/json');
+    }
+
+    public static function jsonLd(string $method, string $path): self
+    {
+        return new self(strtoupper($method), $path, ['Accept' => 'application/ld+json'], jsonContentType: 'application/ld+json');
+    }
+
+    public static function mergePatch(string $path): self
+    {
+        return self::jsonLd('PATCH', $path)->withHeader('Content-Type', 'application/merge-patch+json');
+    }
+
+    public static function upload(string $path, string $file): self
+    {
+        $contents = is_file($file) ? @file_get_contents($file) : false;
+
+        if (false === $contents) {
+            throw new \RuntimeException(\sprintf('Could not read upload file "%s".', $file));
+        }
+
+        return self::jsonLd('PUT', $path)->withBinary($contents);
+    }
+
+    public function withBearerToken(#[\SensitiveParameter] string $token): self
+    {
+        return $this->withHeader('Authorization', 'Bearer '.$token);
+    }
+
+    public function withBinary(string $contents): self
+    {
+        $request = $this->withBody($contents);
+
+        return $this->hasHeader('Content-Type') ? $request : $request->withHeader('Content-Type', 'application/octet-stream');
     }
 
     public function withSimulatedOrigin(string $origin): self
@@ -67,21 +101,21 @@ final readonly class HttpRequest
             $merged[$name] = $value;
         }
 
-        return new self($this->method, $this->path, $merged, $this->body);
+        return new self($this->method, $this->path, $merged, $this->body, $this->jsonContentType);
     }
 
     public function withBody(string|null $body): self
     {
-        return new self($this->method, $this->path, $this->headers, $body);
+        return new self($this->method, $this->path, $this->headers, $body, $this->jsonContentType);
     }
 
     public function withJson(mixed $body): self
     {
         $request = $this->withBody(json_encode($body, JSON_THROW_ON_ERROR));
 
-        foreach (['Accept', 'Content-Type'] as $name) {
+        foreach (['Accept' => 'application/json', 'Content-Type' => $this->jsonContentType] as $name => $type) {
             if (!$request->hasHeader($name)) {
-                $request = $request->withHeader($name, 'application/json');
+                $request = $request->withHeader($name, $type);
             }
         }
 
