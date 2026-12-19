@@ -53,8 +53,9 @@ final readonly class BackendBrowser
 
     /**
      * @param (callable(self): void)|null $afterLogin Assertions run after a fresh login and before caching the session
+     * @param string                      $path       Destination after login, which must show the authenticated user label for session reuse
      */
-    public function loginOrReuseSessionAs(string $username = 'k.jones', string $password = 'kevinjones', callable|null $afterLogin = null): self
+    public function loginOrReuseSessionAs(string $username = 'k.jones', string $password = 'kevinjones', callable|null $afterLogin = null, string $path = '/contao'): self
     {
         $userAgent = $this->page()->evaluate('() => navigator.userAgent');
 
@@ -68,7 +69,7 @@ final readonly class BackendBrowser
 
         if ($session) {
             $this->browser->context()->addCookies($this->loginSessions->restore($session));
-            $this->visit('/contao');
+            $this->visit($path);
 
             if ($session->userLabel === $this->authenticatedUserLabel()) {
                 return $this;
@@ -92,6 +93,10 @@ final readonly class BackendBrowser
         }
 
         $this->loginSessions->save($key, $this->browser->context()->cookies([$this->browser->uri('/contao')]), $userLabel);
+
+        if ('/contao' !== $path) {
+            $this->visit($path);
+        }
 
         return $this;
     }

@@ -39,9 +39,7 @@ Use `loginOrReuseSessionAs()` when the login itself is not part of the behavior 
 ```php
 $backend = self::managedEdition()
     ->createBackendBrowser()
-    ->loginOrReuseSessionAs()
-;
-$backend->visit('/contao?do=article');
+    ->loginOrReuseSessionAs(path: '/contao?do=article');
 ```
 
 The username defaults to `k.jones` and the password to `kevinjones`. Pass another username and password as arguments:
@@ -50,7 +48,7 @@ The username defaults to `k.jones` and the password to `kevinjones`. Pass anothe
 $backend->loginOrReuseSessionAs('content-editor', 'backend');
 ```
 
-The first call submits the normal login form. Later calls restore the authenticated cookies and open `/contao`. If Contao rejects the session, the helper logs in again. An unsuccessful login throws a `RuntimeException`. The helper returns the same `BackendBrowser` for chaining and requires a user that can log in without two-factor authentication.
+The first call submits the normal login form and opens the requested path after the optional login callback runs and the session is cached. Later calls restore the authenticated cookies and open the requested path directly. The destination defaults to `/contao`. Choose a backend page that displays the authenticated user label and logout link so the helper can verify the restored session. If Contao rejects the session, the helper logs in again. An unsuccessful login throws a `RuntimeException`. The helper returns the same `BackendBrowser` for chaining and requires a user that can log in without two-factor authentication.
 
 Pass an optional `afterLogin` callback for assertions that should run only after a fresh, successful login:
 
