@@ -16,6 +16,7 @@ use Contao\E2eTesting\Application\ApplicationConfig;
 use Contao\E2eTesting\Application\ApplicationInterface;
 use Contao\E2eTesting\Application\ApplicationRuntime;
 use Contao\E2eTesting\Application\LocalApplicationConfig;
+use Contao\E2eTesting\Http\HttpBrowserOptions;
 use Contao\E2eTesting\Http\HttpRequest;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -44,6 +45,7 @@ final class ApplicationHttpTest extends TestCase
                 'host' => $_SERVER['HTTP_HOST'],
                 'origin' => $_SERVER['HTTP_ORIGIN'] ?? null,
                 'https' => $_SERVER['HTTPS'] ?? null,
+                'language' => $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? null,
                 'accept' => $_SERVER['HTTP_ACCEPT'] ?? null,
                 'content-type' => $_SERVER['CONTENT_TYPE'] ?? null,
                 'authorization' => $_SERVER['HTTP_AUTHORIZATION'] ?? null,
@@ -185,6 +187,24 @@ final class ApplicationHttpTest extends TestCase
         $values = json_decode($browser->getInternalResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame('example.test', $values['host']);
         $this->assertNull($values['https']);
+    }
+
+    public function testScopedDefaultHeadersAcrossRedirects(): void
+    {
+        $options = HttpBrowserOptions::create()->withSimulatedOrigin('https://example.local')->withHeader('accept', 'text/plain');
+        $configured = $options->withAcceptLanguage('de-CH,de')->withHeader('Accept', 'text/html');
+        $this->assertSame('text/plain', $options->headers()['accept']);
+        $this->assertArrayNotHasKey('accept-language', $options->headers());
+        $browser = $this->application->createHttpBrowser($configured);
+        $browser->request('GET', '/redirect');
+        $browser->followRedirect();
+
+        $values = json_decode($browser->getInternalResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame('text/html', $values['accept']);
+        $this->assertSame('de-CH,de', $values['language']);
+        $browser->request('GET', '/', server: ['HTTP_ACCEPT' => 'text/xml']);
+        $values = json_decode($browser->getInternalResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame('text/xml', $values['accept']);
     }
 
     public function testRedirectsAreNotFollowedByEitherHttpClient(): void

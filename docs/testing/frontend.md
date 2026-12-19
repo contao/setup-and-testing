@@ -46,6 +46,27 @@ $this->assertSame('Example', trim($crawler->filterXPath('//head/title')->text())
 
 For a general application, use `self::application()` with the same methods. All requests use the configured application URL.
 
+### Set default request headers
+
+Use `HttpBrowserOptions` when several BrowserKit requests need the same headers. For example, request HTML in Swiss German with German as a fallback, then override the response format for a single request.
+
+```php
+use Contao\E2eTesting\Http\HttpBrowserOptions;
+
+$options = HttpBrowserOptions::create()
+    ->withAcceptLanguage('de-CH,de;q=0.9')
+    ->withHeader('Accept', 'text/html');
+
+$browser = self::managedEdition()->createHttpBrowser($options);
+$browser->request('GET', '/');
+$browser->request('GET', '/feed', server: ['HTTP_ACCEPT' => 'application/xml']);
+$browser->request('GET', '/news');
+```
+
+The feed request keeps the language preference. The news request uses `text/html` again. Use standard HTTP header names with `withHeader()` and BrowserKit server parameter names for individual overrides. Header names are case-insensitive, and `withAcceptLanguage()` sets the `Accept-Language` header.
+
+Defaults also apply when you follow a redirect within the configured application. The client does not send these defaults to other servers. To test domain-based routing with the same headers, pass `$options->withSimulatedOrigin('https://example.local')` to `createHttpBrowser()` after enabling simulated origins as described below.
+
 ## Simulate a public origin
 
 Use this for HTTP and BrowserKit tests that depend on domain-based routing, HTTPS detection or generated absolute URLs while the application runs on a local HTTP server.

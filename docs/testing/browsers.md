@@ -66,6 +66,8 @@ When `PW_VIDEOS_DIR` enables recording, videos match the initial viewport by def
 to choose explicit recording dimensions, and read them with `videoWidth()` and `videoHeight()`. See [video recording](../running/playwright.md#record-videos)
 for environment options, precedence, sharing and browser limitations.
 
+For BrowserKit, use `HttpBrowserOptions` to set the [preferred language and default request headers](frontend.md#set-default-request-headers).
+
 For application-side origin simulation in BrowserKit, pass `HttpBrowserOptions::create()->withSimulatedOrigin('https://example.local')` to `createHttpBrowser()`. See [simulated public origins](frontend.md#simulate-a-public-origin) for setup. Playwright uses the configured application URL. To test a particular domain or HTTPS in a real browser, configure the test server and connect through `ApplicationConfig::create($url)`.
 
 ## Cache and restore sessions
