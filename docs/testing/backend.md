@@ -90,6 +90,27 @@ Use these helpers at the appropriate point in your backend workflow. Labels must
 
 Buttons and operation links can be matched by the start of their translated title. Access `$backend->page()` or `$backend->browser()->context()` when you need Playwright operations directly.
 
+### Use a record’s operations menu
+
+Pass a Playwright locator that identifies a single record. For example, open the edit form for a user in the English backend.
+
+```php
+$backend->visit('/contao?do=user');
+$record = $backend->page()->locator('tr.hover-row:has-text("Kevin Jones")');
+$backend->submitRecordOperation($record, 'Edit user');
+```
+
+On Contao 5.3, the helper looks for inline actions in the selected row. On Contao 5.7 and 6.x, it opens the record’s menu when available and waits for lazy-loaded operations. It matches visible links and buttons by the start of their translated title. If the title is absent, use the start of the displayed label. Choose a prefix that identifies one operation.
+
+`submitRecordOperation()` waits for Turbo or a full page navigation. If an operation asks for confirmation, register your own dialog handler before submitting it.
+
+Use `openRecordOperations()` to inspect available actions or trigger an interaction that does not navigate. It returns a locator for the open menu or the inline actions on older installations.
+
+```php
+$operations = $backend->openRecordOperations($record);
+$this->assertGreaterThan(0, $operations->locator('a:visible, button:visible')->count());
+```
+
 ## Wait for dynamic fields
 
 Dynamic Contao palettes finish asynchronously. Use `checkAndWaitForAjax()` or `selectAndWaitForAjax()` when changing a field causes Contao to rebuild part of the form. For extension-specific controls, `waitForAjax()` accepts the Playwright action that triggers the update:
