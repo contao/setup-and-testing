@@ -247,6 +247,40 @@ final class BackendLoginIntegrationTest extends TestCase
         $this->assertSame('k.jones', $backend->page()->locator('h1')->textContent());
     }
 
+    #[DataProvider('browsers')]
+    public function testWaitsForTheIntendedInlineEditorAfterKeyboardNavigation(BrowserType $type): void
+    {
+        $backend = $this->backend($type);
+        $page = $backend->page();
+        $page->setContent(<<<'HTML'
+            <div id="first" contenteditable>First</div>
+            <div id="second" tabindex="0">Second</div>
+            <script>
+                document.querySelector('#first').onkeydown = event => {
+                    if (event.key !== 'ArrowDown') return;
+                    event.preventDefault();
+                    const next = document.querySelector('#second');
+                    next.focus();
+                    requestAnimationFrame(() => {
+                        next.contentEditable = 'true';
+                        next.focus();
+                        next.ownerDocument.getSelection().selectAllChildren(next);
+                    });
+                };
+            </script>
+            HTML);
+
+        $first = $backend->inlineRichTextEditor($page->locator('#first'));
+        $second = $backend->inlineRichTextEditor($page->locator('#second'));
+        $first->focus();
+        $page->keyboard()->press('ArrowDown');
+        $second->waitForFocus();
+        $second->type('Replacement');
+
+        $this->assertSame('First', $first->body()->textContent());
+        $this->assertSame('Replacement', $second->body()->textContent());
+    }
+
     public function testFailedLoginDoesNotPopulateTheCache(): void
     {
         $backend = $this->backend();

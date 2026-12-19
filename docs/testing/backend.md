@@ -147,6 +147,36 @@ $backend->waitForFullNavigation(
 
 For updates that do not navigate, use Playwright locator assertions. Use `waitForAjax()` when Contao rebuilds part of a form.
 
+## Edit rich text
+
+The browser supports TinyMCE and HugeRTE. Use `fillRichText()` to replace the entire value. To edit existing content while preserving links and images, open the editor for the field name, position the caret and type through the browser keyboard.
+
+```php
+$editor = $backend->richTextEditor('text');
+$editor->focus();
+$editor->moveCaretToStart();
+$editor->type('Edited ');
+$backend->submitForm('Save');
+```
+
+`focus()` waits for the named editor to initialize. To inspect the editor before focusing it, call `waitForInitialization()` and use the Playwright locator returned by `body()`. For example, wait for an image to appear.
+
+```php
+$editor->waitForInitialization();
+$editor->body()->locator('img')->first()->waitFor();
+```
+
+For an inline editor, pass the locator for the element in the desired row or cell. `focus()` clicks the element and waits until it is editable and focused.
+
+```php
+$editor = $backend->inlineRichTextEditor($cell->locator('.inline-rte'));
+$editor->focus();
+$editor->moveCaretToEnd();
+$editor->type(' more');
+```
+
+If a keyboard shortcut already moved focus to a different cell, call `waitForFocus()` on that cell’s editor to verify the change without clicking again. Use `selectAll()` before typing to replace the selected editor’s content.
+
 ## Select files
 
 `selectFile($field, $path, $expectedValue)` opens Contao's file picker and expands directories to select the requested file. The optional expected value waits for the hidden widget field to contain a known UUID.
