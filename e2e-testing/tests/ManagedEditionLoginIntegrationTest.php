@@ -69,6 +69,48 @@ final class ManagedEditionLoginIntegrationTest extends TestCase
         }
     }
 
+    public function testEditingRichTextPreservesExistingMarkup(): void
+    {
+        $config = $this->config();
+        $runtime = ApplicationRuntime::create();
+        $edition = $config->createApplication($runtime);
+
+        try {
+            $edition->resetDatabase();
+            $db = $edition->database()->connection();
+            $db->insert('tl_page', ['type' => 'root', 'title' => 'Site', 'language' => 'en', 'tstamp' => time()]);
+            $db->insert('tl_page', ['pid' => $db->lastInsertId(), 'type' => 'regular', 'title' => 'Home', 'tstamp' => time()]);
+            $db->insert('tl_article', ['pid' => $db->lastInsertId(), 'title' => 'Article', 'tstamp' => time()]);
+            $db->insert('tl_content', [
+                'pid' => $db->lastInsertId(),
+                'ptable' => 'tl_article',
+                'type' => 'text',
+                'tstamp' => time(),
+                'text' => '<p>Text <strong>Contao</strong></p>',
+            ]);
+            $id = $db->lastInsertId();
+
+            $backend = $edition->createBackendBrowser()->loginOrReuseSessionAs('k.jones');
+            $backend->visit('/contao?do=article&table=tl_content&act=edit&id='.$id);
+
+            $editor = $backend->richTextEditor('text');
+            $editor->focus();
+            $editor->moveCaretToStart();
+            $editor->type('Edited ');
+            $backend->submitForm('Save');
+
+            $this->assertStringContainsString('Edited Text <strong>Contao</strong>', $db->fetchOne('SELECT text FROM tl_content WHERE id = ?', [$id]));
+            $editor->waitForInitialization();
+            $this->assertInlineEditing($backend);
+
+            $backend->fillRichText('text', 'Replaced');
+            $this->assertSame('Replaced', $editor->body()->textContent());
+        } finally {
+            $edition->release();
+            $runtime->close();
+        }
+    }
+
     private function config(): ManagedEditionConfig
     {
         $version = getenv('CONTAO_E2E_CONTAO_VERSION');
@@ -82,6 +124,36 @@ final class ManagedEditionLoginIntegrationTest extends TestCase
         ;
 
         return ManagedEditionConfig::create($recipe, \dirname(__DIR__, 2));
+    }
+
+    private function assertInlineEditing(BackendBrowser $backend): void
+    {
+        $page = $backend->page();
+
+        // Use the bundled editor even on Contao versions without inline wizard fields
+        $page->evaluate(<<<'JS'
+            () => {
+                const cell = document.createElement('div');
+                cell.id = 'inline';
+                cell.textContent = 'Cell';
+                document.body.prepend(cell);
+                cell.addEventListener('click', async () => {
+                    const [editor] = await (window.hugerte ?? window.tinymce).init({
+                        target: cell, inline: true, license_key: 'gpl', toolbar: false, menubar: false
+                    });
+                    editor.focus();
+                }, {once: true});
+            }
+            JS);
+
+        $inline = $backend->inlineRichTextEditor($page->locator('#inline'));
+        $inline->focus();
+        $inline->moveCaretToEnd();
+        $inline->type('!');
+        $this->assertSame('Cell!', $inline->body()->textContent());
+        $inline->selectAll();
+        $inline->type('Replacement');
+        $this->assertSame('Replacement', $inline->body()->textContent());
     }
 
     private function assertReusedLogin(ManagedEdition $edition): void

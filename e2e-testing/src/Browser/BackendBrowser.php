@@ -283,9 +283,22 @@ final readonly class BackendBrowser
         $this->waitForNavigation(static fn () => $link->click());
     }
 
+    public function richTextEditor(string $field): RichTextEditor
+    {
+        $id = 'ctrl_'.$field;
+        $body = $this->page()->frameLocator(\sprintf('iframe[id="%s_ifr"]', $this->escapeCssString($id)))->locator('.mce-content-body');
+
+        return new RichTextEditor($this->page(), $body, $id);
+    }
+
+    public function inlineRichTextEditor(LocatorInterface $body): RichTextEditor
+    {
+        return new RichTextEditor($this->page(), $body);
+    }
+
     public function fillRichText(string $field, string $text): void
     {
-        $this->page()->frameLocator('#ctrl_'.$field.'_ifr')->locator('.mce-content-body')->fill($text);
+        $this->richTextEditor($field)->body()->fill($text);
     }
 
     public function selectFile(string $field, string $path, string|null $expectedValue = null): void
