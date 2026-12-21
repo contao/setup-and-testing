@@ -25,16 +25,7 @@ final class ManagedEditionLoginIntegrationTest extends TestCase
 {
     public function testReusesAuthenticationAfterDatabaseResetAndInstallationRelease(): void
     {
-        $version = getenv('CONTAO_E2E_CONTAO_VERSION');
-
-        if (false === $version || '' === $version) {
-            $this->markTestSkipped('Set CONTAO_E2E_CONTAO_VERSION to test a real Managed Edition.');
-        }
-
-        $recipe = InstallationRecipe::create(ComposerConfig::managedEdition($version))
-            ->withFixtureFile(__DIR__.'/Fixtures/backend-login/users.yaml')
-        ;
-        $config = ManagedEditionConfig::create($recipe, \dirname(__DIR__, 2));
+        $config = $this->config();
         $runtime = ApplicationRuntime::create();
         $edition = $config->createApplication($runtime);
 
@@ -55,6 +46,42 @@ final class ManagedEditionLoginIntegrationTest extends TestCase
             $edition->release();
             $runtime->close();
         }
+    }
+
+    public function testOpensTheUserEditFormFromTheRecordOperations(): void
+    {
+        $config = $this->config();
+        $runtime = ApplicationRuntime::create();
+        $edition = $config->createApplication($runtime);
+
+        try {
+            $edition->resetDatabase();
+            $backend = $edition->createBackendBrowser()->loginOrReuseSessionAs('k.jones');
+            $backend->visit('/contao?do=user');
+
+            $record = $backend->page()->locator('tr.hover-row:has-text("Kevin Jones")');
+            $backend->submitRecordOperation($record, 'Edit user');
+
+            $this->assertSame('k.jones', $backend->page()->locator('[name="username"]')->inputValue());
+        } finally {
+            $edition->release();
+            $runtime->close();
+        }
+    }
+
+    private function config(): ManagedEditionConfig
+    {
+        $version = getenv('CONTAO_E2E_CONTAO_VERSION');
+
+        if (false === $version || '' === $version) {
+            $this->markTestSkipped('Set CONTAO_E2E_CONTAO_VERSION to test a real Managed Edition.');
+        }
+
+        $recipe = InstallationRecipe::create(ComposerConfig::managedEdition($version))
+            ->withFixtureFile(__DIR__.'/Fixtures/backend-login/users.yaml')
+        ;
+
+        return ManagedEditionConfig::create($recipe, \dirname(__DIR__, 2));
     }
 
     private function assertReusedLogin(ManagedEdition $edition): void

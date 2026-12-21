@@ -148,6 +148,86 @@ final class BackendLoginIntegrationTest extends TestCase
         $this->assertSame('3', file_get_contents($this->directory.'/logins'));
     }
 
+    #[DataProvider('browsers')]
+    public function testRecordMenuTargetsOnlyTheControlledMenu(BrowserType $type): void
+    {
+        $backend = $this->backend($type);
+        $page = $backend->page();
+        $page->setContent(<<<'HTML'
+            <style>.operations-menu:not(.show) { display: none }</style>
+            <div id="other">
+                <button data-contao--operations-menu-target="controller" aria-controls="first" aria-expanded="true">Open</button>
+                <div id="first" class="operations-menu show"><button title="Copy">Wrong</button></div>
+            </div>
+            <div id="record">
+                <div class="operations">
+                    <button data-contao--operations-menu-target="controller" aria-controls="placeholder" aria-expanded="false">Open</button>
+                    <div class="operations-menu" id="placeholder"></div>
+                </div>
+            </div>
+            <template id="loaded">
+                <div class="operations">
+                    <button data-contao--operations-menu-target="controller" aria-controls="target" aria-expanded="true"
+                        onclick="document.getElementById('target').classList.remove('show')">Close</button>
+                </div>
+                <div id="target" class="operations-menu show">
+                    <button hidden title="Copy">Hidden</button>
+                    <button title="Copy record" onclick="this.textContent='Copied'">Copy</button>
+                    <a title='Edit "item" now' href="#" onclick="this.textContent='Edited'">Edit</a>
+                    <button title="Different operation">Move</button>
+                    <form><button type="submit"><span>Move</span> record</button></form>
+                    <a href="#">Duplicate record</a>
+                </div>
+            </template>
+            <script>
+                document.querySelector('#record button').onclick = () => requestAnimationFrame(() => {
+                    const content = document.querySelector('#loaded').content.cloneNode(true);
+                    document.body.append(content.querySelector('#target'));
+                    document.querySelector('#record .operations').replaceWith(content);
+                });
+                document.addEventListener('click', event => {
+                    if (!event.target.closest('#target')) return;
+                    event.preventDefault();
+                    event.target.closest('button, a').setAttribute('data-clicked', 'true');
+                    document.dispatchEvent(new Event('turbo:load'));
+                });
+            </script>
+            HTML);
+        $record = $page->locator('#record');
+        $menu = $backend->openRecordOperations($record);
+        $this->assertSame('target', $menu->getAttribute('id'));
+        $backend->submitRecordOperation($record, 'Copy');
+        $backend->submitRecordOperation($record, 'Edit "item"');
+        $backend->submitRecordOperation($record, 'Move');
+        $backend->submitRecordOperation($record, 'Duplicate');
+        $this->assertSame('Copied', $menu->locator('button[title^="Copy"]:visible')->textContent());
+        $this->assertSame('Edited', $menu->locator('a[title]')->textContent());
+        $this->assertSame('true', $menu->locator('form button')->getAttribute('data-clicked'));
+        $this->assertSame('true', $menu->locator('a:not([title])')->getAttribute('data-clicked'));
+        $this->assertSame(0, $page->locator('#other [data-clicked]')->count());
+    }
+
+    #[DataProvider('browsers')]
+    public function testInlineRecordOperations(BrowserType $type): void
+    {
+        $backend = $this->backend($type);
+        $page = $backend->page();
+
+        foreach (['tl_right', 'tl_right_nowrap', 'tl_content_right', 'operations'] as $class) {
+            $page->setContent(<<<HTML
+                <div id="record">
+                    <a href="#" title="Edit">Unrelated</a>
+                    <div class="$class">
+                        <a href="#" data-original-title="Edit user ID 1"
+                           onclick="document.dispatchEvent(new Event('turbo:load')); this.textContent='Edited'">Edit</a>
+                    </div>
+                </div>
+                HTML);
+            $backend->submitRecordOperation($page->locator('#record'), 'Edit user');
+            $this->assertSame('Edited', $page->locator('[data-original-title]')->textContent());
+        }
+    }
+
     public function testChangingBackendUsersPreservesCookiesForOtherSitesAndPaths(): void
     {
         $backend = $this->backend();

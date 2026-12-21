@@ -15,6 +15,7 @@ namespace Contao\E2eTesting\Browser;
 use Playwright\Frame\FrameLocatorInterface;
 use Playwright\Locator\LocatorInterface;
 use Playwright\Page\PageInterface;
+use Symfony\Component\DomCrawler\Crawler;
 
 final readonly class BackendBrowser
 {
@@ -211,6 +212,64 @@ final readonly class BackendBrowser
         $this->visible($this->page()->locator($selector), \sprintf('button matching "%s"', $selector))->click();
     }
 
+    public function openRecordOperations(LocatorInterface $record): LocatorInterface
+    {
+        $record->waitFor(['state' => 'visible']);
+        $selector = '[data-contao--operations-menu-target="controller"]:visible';
+
+        if (0 === $record->locator($selector)->count()) {
+            // Contao 5.3 renders actions inline, as do newer records with only primary operations
+            $operations = $record->locator('.operations:visible');
+
+            if (0 === $operations->count()) {
+                $operations = $record->locator(':is(.tl_right, .tl_right_nowrap, .tl_content_right):visible');
+            }
+
+            $operations->waitFor(['state' => 'visible']);
+
+            return $operations;
+        }
+
+        $selector .= '[aria-controls]:not([aria-controls=""])';
+        $controller = $record->locator($selector);
+        $controller->waitFor(['state' => 'visible']);
+
+        if ('true' !== $controller->getAttribute('aria-expanded')) {
+            $controller->click();
+        }
+
+        // Lazy loading can replace the controller and menu before the menu opens
+        $expanded = $record->locator($selector.'[aria-expanded="true"]');
+        $expanded->waitFor(['state' => 'visible']);
+
+        $id = $expanded->getAttribute('aria-controls');
+
+        if (null === $id) {
+            throw new \LogicException('The operations controller lost its menu reference.');
+        }
+
+        $menu = $this->page()->locator(\sprintf('.operations-menu.show[id="%s"]', $this->escapeCssString($id)));
+        $menu->waitFor(['state' => 'visible']);
+
+        return $menu;
+    }
+
+    public function submitRecordOperation(LocatorInterface $record, string $title): void
+    {
+        $menu = $this->openRecordOperations($record);
+
+        // Contao moves titles on hover and omits them when they match the label
+        $selector = <<<'XPATH'
+            xpath=self::*[
+                starts-with(@title, %1$s)
+                or starts-with(@data-original-title, %1$s)
+                or (not(@title or @data-original-title) and starts-with(normalize-space(.), %1$s))
+            ]
+            XPATH;
+        $operation = $menu->locator(':is(a, button):visible')->locator(\sprintf($selector, Crawler::xpathLiteral($title)));
+        $this->waitForNavigation(static fn () => $operation->click());
+    }
+
     public function clickTitlePrefix(string $title): void
     {
         $selector = \sprintf('a[title^="%s"]', $this->escapeCssString($title));
@@ -347,7 +406,7 @@ final readonly class BackendBrowser
 
     private function escapeCssString(string $value): string
     {
-        return addcslashes($value, "\\\"\n\r\f");
+        return strtr($value, ['\\' => '\\\\', '"' => '\\"', "\n" => '\\a ', "\r" => '\\d ', "\f" => '\\c ']);
     }
 
     private function registerNavigationMarker(): string
