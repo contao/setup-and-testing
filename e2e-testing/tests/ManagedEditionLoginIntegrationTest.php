@@ -25,13 +25,15 @@ final class ManagedEditionLoginIntegrationTest extends TestCase
 {
     public function testReusesAuthenticationAfterDatabaseResetAndInstallationRelease(): void
     {
-        $version = getenv('CONTAO_E2E_LOGIN_CONTAO_VERSION');
+        $version = getenv('CONTAO_E2E_CONTAO_VERSION');
 
         if (false === $version || '' === $version) {
-            $this->markTestSkipped('Set CONTAO_E2E_LOGIN_CONTAO_VERSION to test a real Managed Edition.');
+            $this->markTestSkipped('Set CONTAO_E2E_CONTAO_VERSION to test a real Managed Edition.');
         }
 
-        $recipe = $this->recipe($version);
+        $recipe = InstallationRecipe::create(ComposerConfig::managedEdition($version))
+            ->withFixtureFile(__DIR__.'/Fixtures/backend-login/users.yaml')
+        ;
         $config = ManagedEditionConfig::create($recipe, \dirname(__DIR__, 2));
         $runtime = ApplicationRuntime::create();
         $edition = $config->createApplication($runtime);
@@ -53,18 +55,6 @@ final class ManagedEditionLoginIntegrationTest extends TestCase
             $edition->release();
             $runtime->close();
         }
-    }
-
-    private function recipe(string $version): InstallationRecipe
-    {
-        $composer = ComposerConfig::managedEdition($version);
-        $dbal = getenv('CONTAO_E2E_LOGIN_DBAL_VERSION');
-
-        if (false !== $dbal && '' !== $dbal) {
-            $composer = $composer->withOverrides(['require' => ['doctrine/dbal' => $dbal]]);
-        }
-
-        return InstallationRecipe::create($composer)->withFixtureFile(__DIR__.'/Fixtures/backend-login/users.yaml');
     }
 
     private function assertReusedLogin(ManagedEdition $edition): void

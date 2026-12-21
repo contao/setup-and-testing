@@ -210,6 +210,43 @@ jobs:
                   CONTAO_E2E_TEST_MAIL_CAPTURE: ${{ runner.os == 'Linux' && '1' || '0' }}
               run: composer test
 
+    managed-edition:
+        name: Contao ${{ matrix.contao }} Managed Edition
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                contao: [5.3.*, 5.7.*, 6.0.*]
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v6
+              with:
+                  show-progress: false
+                  persist-credentials: false
+
+            - name: Set up PHP
+              uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.4'
+                  extensions: dom, gd, intl, mbstring, opcache, pdo_mysql, pdo_sqlite, zip
+                  coverage: none
+
+            - name: Set up Node.js
+              uses: actions/setup-node@v6
+              with:
+                  node-version: '22'
+
+            - name: Install the dependencies
+              uses: ramsey/composer-install@v4
+
+            - name: Install Firefox and its system dependencies
+              run: vendor/bin/playwright-install --with-deps firefox
+
+            - name: Run Managed Edition integration tests
+              env:
+                  CONTAO_E2E_CONTAO_VERSION: ${{ matrix.contao }}
+              run: vendor/bin/phpunit --fail-on-skipped --fail-on-empty-test-suite e2e-testing/tests/ManagedEdition*IntegrationTest.php
+
     yamllint:
         name: YAMLlint
         runs-on: ubuntu-latest
